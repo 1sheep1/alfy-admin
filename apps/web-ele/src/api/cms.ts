@@ -593,7 +593,7 @@ export function uploadMedia(file: File, altText = '') {
   });
 }
 
-export function updateMedia(
+export async function updateMedia(
   id: number,
   payload: {
     altText: string;
@@ -605,21 +605,56 @@ export function updateMedia(
   formData.append('originalFilename', payload.originalFilename);
   formData.append('altText', payload.altText);
   if (payload.file) formData.append('file', payload.file);
-  return requestClient.put<MediaRecord>(`/admin/media/${id}`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 120_000,
-  });
+  const updated = await requestClient.put<MediaRecord>(
+    `/admin/media/${id}`,
+    formData,
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120_000,
+    },
+  );
+  if (payload.file) invalidateMediaPreviewCache(id);
+  return updated;
 }
 
-export function deleteMedia(id: number) {
-  return requestClient.delete(`/admin/media/${id}`);
+export async function deleteMedia(id: number) {
+  const result = await requestClient.delete(`/admin/media/${id}`);
+  invalidateMediaPreviewCache(id);
+  return result;
 }
 
+const MAX_MEDIA_PREVIEW_CACHE = 200;
 const mediaPreviewCache = new Map<string, Promise<string>>();
+
+export function invalidateMediaPreviewCache(mediaId: number) {
+  const marker = `/admin/media/${mediaId}/`;
+  for (const [key, promise] of mediaPreviewCache.entries()) {
+    if (!key.includes(marker)) continue;
+    mediaPreviewCache.delete(key);
+    void promise
+      .then((url) => {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+      })
+      .catch(() => undefined);
+  }
+}
 
 export function getMediaPreviewUrl(adminUrl: string) {
   const cached = mediaPreviewCache.get(adminUrl);
   if (cached) return cached;
+
+  if (mediaPreviewCache.size >= MAX_MEDIA_PREVIEW_CACHE) {
+    const oldestKey = mediaPreviewCache.keys().next().value;
+    if (oldestKey) {
+      const oldest = mediaPreviewCache.get(oldestKey);
+      mediaPreviewCache.delete(oldestKey);
+      void oldest
+        ?.then((url) => {
+          if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+        })
+        .catch(() => undefined);
+    }
+  }
 
   const previewRequest = loadMediaPreviewUrl(adminUrl).catch((error) => {
     mediaPreviewCache.delete(adminUrl);

@@ -202,6 +202,34 @@ rawRequestClient.addRequestInterceptor({
     return config;
   },
 });
+rawRequestClient.addResponseInterceptor(
+  authenticateResponseInterceptor({
+    client: rawRequestClient,
+    doReAuthenticate: async () => {
+      const accessStore = useAccessStore();
+      const authStore = useAuthStore();
+      accessStore.setAccessToken(null);
+      clearRefreshToken();
+      if (
+        preferences.app.loginExpiredMode === 'modal' &&
+        accessStore.isAccessChecked
+      ) {
+        accessStore.setLoginExpired(true);
+      } else {
+        await authStore.logout();
+      }
+    },
+    doRefreshToken: async () => {
+      const accessStore = useAccessStore();
+      const resp = await refreshTokenApi();
+      const newToken = resp.accessToken;
+      accessStore.setAccessToken(newToken);
+      return newToken;
+    },
+    enableRefreshToken: preferences.app.enableRefreshToken,
+    formatToken: (token) => (token ? `Bearer ${token}` : null),
+  }),
+);
 
 function formatRawToken(token: null | string) {
   return token ? `Bearer ${token}` : undefined;
