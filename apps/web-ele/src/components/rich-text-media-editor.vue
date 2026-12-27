@@ -79,14 +79,6 @@ function escapeHtml(value: string) {
     .replaceAll("'", '&#39;');
 }
 
-function revokePreviewUrls(options: InlineImageOption[]) {
-  for (const asset of options) {
-    if (asset.previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(asset.previewUrl);
-    }
-  }
-}
-
 async function loadImageOptions() {
   loading.value = true;
   try {
@@ -100,7 +92,7 @@ async function loadImageOptions() {
         previewUrl: '',
         sourceUrl: item.thumbnailUrl || item.adminUrl,
       }));
-    revokePreviewUrls(imageOptions.value);
+    // Blob 预览 URL 由 api/cms.ts 中的共享缓存统一管理生命周期，不在此处手动 revoke。
     imageOptions.value = nextOptions;
     loaded.value = true;
     void loadImagePreviews();
@@ -201,7 +193,9 @@ function validateImage(file: UploadRawFile) {
 }
 
 async function processUploadQueue() {
-  const files = uploadQueue.value.splice(0).filter(validateImage);
+  const files = uploadQueue.value
+    .splice(0)
+    .filter((file) => validateImage(file));
   if (files.length === 0) return;
   uploading.value = true;
   try {
@@ -270,8 +264,8 @@ async function processUploadQueue() {
 
     <ElDialog
       v-model="dialogVisible"
-      append-to-body
       :close-on-click-modal="false"
+      append-to-body
       title="插入正文图片"
       width="860px"
     >
