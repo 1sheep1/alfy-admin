@@ -25,7 +25,7 @@ const routes: RouteRecordRaw[] = [
   {
     component: BasicLayout,
     meta: {
-      authority: ['super_admin', 'content_admin', 'inquiry_admin'],
+      authority: ['super_admin', 'content_admin'],
       icon: 'lucide:messages-square',
       order: 70,
       title: '互动管理',

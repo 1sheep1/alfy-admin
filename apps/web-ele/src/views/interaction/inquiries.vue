@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { Inquiry } from '#/data/cms';
 
-import { computed, onMounted, reactive, ref, toRaw } from 'vue';
+import { computed, onMounted, reactive, ref, toRaw, watch } from 'vue';
 
 import {
   ElButton,
@@ -13,6 +13,7 @@ import {
   ElInput,
   ElMessage,
   ElOption,
+  ElPagination,
   ElRow,
   ElSelect,
   ElTable,
@@ -20,15 +21,19 @@ import {
   ElTag,
 } from 'element-plus';
 
-import { listInquiries, updateInquiry } from '#/api';
+import { listInquiriesPage, updateInquiry } from '#/api';
 import { cmsState } from '#/data/cms';
 
 const keyword = ref('');
 const status = ref('all');
+const page = ref(1);
+const pageSize = ref(20);
+const total = ref(0);
 const dialogVisible = ref(false);
 const loading = ref(false);
 const saving = ref(false);
 const form = reactive<Inquiry>({} as Inquiry);
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 const statusMap: Record<
   string,
@@ -45,18 +50,7 @@ function getStatus(value: string) {
   return statusMap[value] || { label: '未知', type: 'info' as const };
 }
 
-const filtered = computed(() => {
-  const query = keyword.value.trim().toLowerCase();
-  return cmsState.inquiries.filter(
-    (item) =>
-      (status.value === 'all' || item.status === status.value) &&
-      (!query ||
-        item.name.toLowerCase().includes(query) ||
-        item.company.toLowerCase().includes(query) ||
-        item.phone.includes(query) ||
-        item.message.toLowerCase().includes(query)),
-  );
-});
+const filtered = computed(() => cmsState.inquiries);
 
 const stats = computed(() => ({
   completed: cmsState.inquiries.filter((item) => item.status === 'CLOSED')
@@ -65,17 +59,22 @@ const stats = computed(() => ({
     ['CONTACTED', 'QUALIFIED'].includes(item.status),
   ).length,
   pending: cmsState.inquiries.filter((item) => item.status === 'NEW').length,
-  total: cmsState.inquiries.length,
+  total: total.value,
 }));
 
 async function load() {
   loading.value = true;
   try {
-    const values = await listInquiries();
+    const result = await listInquiriesPage(
+      status.value === 'all' ? '' : status.value,
+      keyword.value.trim(),
+      { page: page.value, size: pageSize.value },
+    );
+    total.value = result.total;
     cmsState.inquiries.splice(
       0,
       cmsState.inquiries.length,
-      ...values.map((item) => ({
+      ...result.records.map((item) => ({
         assignee: '',
         company: item.company || '',
         createdAt: item.createdAt,
@@ -94,6 +93,30 @@ async function load() {
   } finally {
     loading.value = false;
   }
+}
+
+watch(status, () => {
+  page.value = 1;
+  void load();
+});
+
+watch(keyword, () => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    page.value = 1;
+    void load();
+  }, 300);
+});
+
+function handlePageChange(nextPage: number) {
+  page.value = nextPage;
+  void load();
+}
+
+function handleSizeChange(nextSize: number) {
+  pageSize.value = nextSize;
+  page.value = 1;
+  void load();
 }
 
 function openInquiry(value: unknown) {
@@ -234,6 +257,21 @@ onMounted(load);
           </template>
         </ElTableColumn>
       </ElTable>
+      <div
+        v-if="total > 0"
+        style="display: flex; justify-content: flex-end; margin-top: 16px"
+      >
+        <ElPagination
+          :current-page="page"
+          :page-size="pageSize"
+          :page-sizes="[20, 50, 100]"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next"
+          @current-change="handlePageChange"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </ElCard>
 
     <ElDialog

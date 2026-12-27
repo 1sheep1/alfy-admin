@@ -12,11 +12,15 @@ import {
   ElEmpty,
   ElImage,
   ElMessage,
-  ElSwitch,
   ElTag,
 } from 'element-plus';
 
-import { listCaseCategories, listContent, setCaseHomePinned, updateCaseHomeOrder } from '#/api';
+import {
+  listCaseCategories,
+  listContent,
+  setCaseHomePinned,
+  updateCaseHomeOrder,
+} from '#/api';
 import { cmsState } from '#/data/cms';
 import { contentFromBackend } from '#/data/cms-adapter';
 
@@ -40,9 +44,7 @@ const orderedCases = computed(() =>
     .filter((item) => !item.homePinned)
     .sort((a, b) => a.homeSortOrder - b.homeSortOrder || a.id - b.id),
 );
-const visibleCases = computed(() =>
-  homepageCases.value,
-);
+const visibleCases = computed(() => homepageCases.value);
 const orderedVisibleCases = computed(() =>
   orderedCases.value.filter(
     (item) => item.status === 'published' && item.showOnHome,
@@ -241,11 +243,7 @@ onBeforeUnmount(() => sortableInstance?.destroy());
               >
                 <span></span><span></span><span></span>
               </button>
-              <ElImage
-                v-if="item.cover"
-                :src="item.cover"
-                fit="cover"
-              />
+              <ElImage v-if="item.cover" :src="item.cover" fit="cover" />
               <div v-else class="cover-placeholder">
                 {{ item.title.slice(0, 1) }}
               </div>
@@ -292,7 +290,7 @@ onBeforeUnmount(() => sortableInstance?.destroy());
           <article class="feature-preview">
             <ElImage
               v-if="previewPinned.cover"
-                :src="previewPinned.cover"
+              :src="previewPinned.cover"
               fit="cover"
             />
             <div class="preview-overlay">
@@ -303,11 +301,7 @@ onBeforeUnmount(() => sortableInstance?.destroy());
           </article>
           <div class="card-preview-grid">
             <article v-for="item in previewCards" :key="item.id">
-              <ElImage
-                v-if="item.cover"
-                  :src="item.cover"
-                fit="cover"
-              />
+              <ElImage v-if="item.cover" :src="item.cover" fit="cover" />
               <div>
                 <b>{{ item.title }}</b><span>查看案例 ↗</span>
               </div>

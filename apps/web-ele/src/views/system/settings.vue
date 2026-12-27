@@ -14,6 +14,7 @@ import {
   ElInput,
   ElMessage,
   ElOption,
+  ElPagination,
   ElRow,
   ElSelect,
   ElSwitch,
@@ -28,7 +29,7 @@ import {
   getSiteSettings,
   listAdminUsers,
   listMedia,
-  listOperationLogs,
+  listOperationLogsPage,
   saveSiteSettings,
   updateAdminUser,
 } from '#/api';
@@ -44,6 +45,11 @@ const mediaLoading = ref(false);
 const mediaLoaded = ref(false);
 const usersLoaded = ref(false);
 const logsLoaded = ref(false);
+const logsLoading = ref(false);
+const logsKeyword = ref('');
+const logsPage = ref(1);
+const logsPageSize = ref(20);
+const logsTotal = ref(0);
 const settings = reactive({
   address: '',
   copyrightText: '',
@@ -85,14 +91,29 @@ async function load() {
   }
 }
 
+async function loadLogs(targetPage = logsPage.value) {
+  logsLoading.value = true;
+  try {
+    const result = await listOperationLogsPage(logsKeyword.value.trim(), {
+      page: targetPage,
+      size: logsPageSize.value,
+    });
+    logs.value = result.records;
+    logsTotal.value = result.total;
+    logsPage.value = result.page;
+    logsLoaded.value = true;
+  } finally {
+    logsLoading.value = false;
+  }
+}
+
 async function loadTabData(name: number | string) {
   if (name === 'users' && !usersLoaded.value) {
     users.value = await listAdminUsers();
     usersLoaded.value = true;
   }
   if (name === 'logs' && !logsLoaded.value) {
-    logs.value = await listOperationLogs();
-    logsLoaded.value = true;
+    await loadLogs(1);
   }
 }
 
@@ -194,11 +215,7 @@ onMounted(load);
       </div>
     </section>
     <ElCard class="settings-card" shadow="never" v-loading="loading">
-      <ElTabs
-        v-model="activeTab"
-        tab-position="left"
-        @tab-change="loadTabData"
-      >
+      <ElTabs v-model="activeTab" tab-position="left" @tab-change="loadTabData">
         <ElTabPane label="站点设置" name="site">
           <div class="section-title">
             <strong>官网基础信息</strong><span>这些信息将由公开 API 提供给官网页头、页脚和联系页面</span>
@@ -229,9 +246,9 @@ onMounted(load);
                 <ElFormItem label="站点 Logo">
                   <ElSelect
                     v-model="settings.logoUrl"
+                    :loading="mediaLoading"
                     clearable
                     filterable
-                    :loading="mediaLoading"
                     style="width: 100%"
                     @visible-change="ensureMediaOptions"
                   >
@@ -248,9 +265,9 @@ onMounted(load);
                 <ElFormItem label="微信二维码">
                   <ElSelect
                     v-model="settings.wechatQrImageUrl"
+                    :loading="mediaLoading"
                     clearable
                     filterable
-                    :loading="mediaLoading"
                     style="width: 100%"
                     @visible-change="ensureMediaOptions"
                   >
@@ -336,7 +353,18 @@ onMounted(load);
             <strong>操作审计</strong>
             <span>展示登录、内容维护、媒体上传及权限变更记录</span>
           </div>
-          <ElTable :data="logs">
+          <div style="display: flex; gap: 12px; margin-bottom: 14px">
+            <ElInput
+              v-model="logsKeyword"
+              clearable
+              placeholder="搜索动作、对象类型或操作说明"
+              style="max-width: 320px"
+              @clear="loadLogs(1)"
+              @keyup.enter="loadLogs(1)"
+            />
+            <ElButton type="primary" @click="loadLogs(1)">查询</ElButton>
+          </div>
+          <ElTable :data="logs" v-loading="logsLoading">
             <ElTableColumn label="操作者" prop="operator" />
             <ElTableColumn label="动作" prop="action" />
             <ElTableColumn label="对象类型" min-width="140" prop="objectType" />
@@ -344,6 +372,26 @@ onMounted(load);
             <ElTableColumn label="说明" min-width="280" prop="detail" />
             <ElTableColumn label="时间" min-width="180" prop="createdAt" />
           </ElTable>
+          <div
+            v-if="logsTotal > 0"
+            style="display: flex; justify-content: flex-end; margin-top: 16px"
+          >
+            <ElPagination
+              :current-page="logsPage"
+              :page-size="logsPageSize"
+              :page-sizes="[20, 50, 100]"
+              :total="logsTotal"
+              background
+              layout="total, sizes, prev, pager, next"
+              @current-change="(next) => loadLogs(next)"
+              @size-change="
+                (nextSize) => {
+                  logsPageSize = nextSize;
+                  void loadLogs(1);
+                }
+              "
+            />
+          </div>
         </ElTabPane>
         <ElTabPane label="接口与演示" name="integration">
           <div class="section-title">
