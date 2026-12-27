@@ -718,18 +718,26 @@ export function deleteHomeSection(id: number) {
   return requestClient.delete(`/admin/home-sections/${id}`);
 }
 
-export async function listInquiries(status = '', keyword = '') {
-  const result = await requestClient.get<PageResult<InquiryRecord>>(
-    '/admin/inquiries',
-    {
-      params: {
-        keyword: keyword || undefined,
-        page: 1,
-        size: 100,
-        status: status || undefined,
-      },
+export async function listInquiriesPage(
+  status = '',
+  keyword = '',
+  options: { page?: number; size?: number } = {},
+) {
+  return requestClient.get<PageResult<InquiryRecord>>('/admin/inquiries', {
+    params: {
+      keyword: keyword || undefined,
+      page: options.page ?? 1,
+      size: options.size ?? 20,
+      status: status || undefined,
     },
-  );
+  });
+}
+
+export async function listInquiries(status = '', keyword = '') {
+  const result = await listInquiriesPage(status, keyword, {
+    page: 1,
+    size: 100,
+  });
   return result.records;
 }
 
@@ -759,11 +767,24 @@ export function updateAdminUser(
   return requestClient.put<AdminUserRecord>(`/admin/users/${id}`, payload);
 }
 
-export async function listOperationLogs(keyword = '') {
-  const result = await requestClient.get<PageResult<OperationLogRecord>>(
+export async function listOperationLogsPage(
+  keyword = '',
+  options: { page?: number; size?: number } = {},
+) {
+  return requestClient.get<PageResult<OperationLogRecord>>(
     '/admin/operation-logs',
-    { params: { keyword: keyword || undefined, page: 1, size: 100 } },
+    {
+      params: {
+        keyword: keyword || undefined,
+        page: options.page ?? 1,
+        size: options.size ?? 20,
+      },
+    },
   );
+}
+
+export async function listOperationLogs(keyword = '') {
+  const result = await listOperationLogsPage(keyword, { page: 1, size: 100 });
   return result.records;
 }
 

@@ -10,10 +10,11 @@ import {
   ElFormItem,
   ElInput,
   ElMessage,
+  ElPagination,
   ElUpload,
 } from 'element-plus';
 
-import { getMediaPreviewUrl, listMedia, uploadMedia } from '#/api';
+import { getMediaPreviewUrl, listMediaPage, uploadMedia } from '#/api';
 import RichTextEditor from '#/components/rich-text-editor.vue';
 
 interface InlineImageOption {
@@ -56,6 +57,10 @@ const imageOptions = ref<InlineImageOption[]>([]);
 const selectedMediaId = ref<number>();
 const imageAlt = ref('');
 const imageCaption = ref('');
+const mediaKeyword = ref('');
+const mediaPage = ref(1);
+const mediaTotal = ref(0);
+const MEDIA_PAGE_SIZE = 24;
 let uploadSchedule: ReturnType<typeof setTimeout> | undefined;
 
 const MAX_INLINE_IMAGE_SIZE = 30 * 1024 * 1024;
@@ -79,11 +84,16 @@ function escapeHtml(value: string) {
     .replaceAll("'", '&#39;');
 }
 
-async function loadImageOptions() {
+async function loadImageOptions(targetPage = mediaPage.value) {
   loading.value = true;
   try {
-    const mediaRecords = await listMedia('', { page: 1, size: 20 });
-    const nextOptions = mediaRecords
+    const pageResult = await listMediaPage(mediaKeyword.value.trim(), {
+      page: targetPage,
+      size: MEDIA_PAGE_SIZE,
+    });
+    mediaPage.value = pageResult.page;
+    mediaTotal.value = pageResult.total;
+    const nextOptions = pageResult.records
       .filter((item) => item.mediaType === 'IMAGE')
       .map((item) => ({
         alt: item.altText || '',
@@ -97,7 +107,7 @@ async function loadImageOptions() {
     loaded.value = true;
     void loadImagePreviews();
   } catch (error) {
-    // listMedia 和素材预览接口已经展示后端返回的具体错误。
+    // listMediaPage 和素材预览接口已经展示后端返回的具体错误。
     console.warn('素材库图片加载失败', error);
   } finally {
     loading.value = false;
@@ -270,7 +280,17 @@ async function processUploadQueue() {
       width="860px"
     >
       <div class="inline-image-toolbar">
-        <p>选择素材后可修改图片说明，图片将插入正文当前光标位置。</p>
+        <div style="display: flex; flex: 1; gap: 8px; align-items: center">
+          <ElInput
+            v-model="mediaKeyword"
+            clearable
+            placeholder="搜索素材文件名或说明"
+            style="max-width: 260px"
+            @clear="loadImageOptions(1)"
+            @keyup.enter="loadImageOptions(1)"
+          />
+          <ElButton @click="loadImageOptions(1)">搜索</ElButton>
+        </div>
         <ElUpload
           :auto-upload="false"
           :disabled="uploading"
@@ -302,6 +322,20 @@ async function processUploadQueue() {
         </button>
       </div>
       <ElEmpty v-else description="素材库暂无图片，可先上传一张图片" />
+      <div
+        v-if="mediaTotal > MEDIA_PAGE_SIZE"
+        style="display: flex; justify-content: flex-end; margin-top: 12px"
+      >
+        <ElPagination
+          :current-page="mediaPage"
+          :page-size="MEDIA_PAGE_SIZE"
+          :total="mediaTotal"
+          background
+          layout="total, prev, pager, next"
+          small
+          @current-change="(next) => loadImageOptions(next)"
+        />
+      </div>
 
       <div v-if="selectedMedia" class="inline-image-fields">
         <ElFormItem label="图片替代文字">
